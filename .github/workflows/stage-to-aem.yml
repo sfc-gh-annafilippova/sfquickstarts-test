@@ -56,15 +56,15 @@ jobs:
     steps:
       - name: Configure AWS credentials
         run: |
-          echo "[PLACEHOLDER] Would assume AWS IAM role: arn:aws:iam::886692307588:role/github-snowflake-labs-aem-iam-role (us-west-1)"
+          echo "[PLACEHOLDER] Would assume AWS IAM role: xxx"
 
       - name: Fetch AEM secrets
         run: |
           echo "[PLACEHOLDER] Would fetch AEM credentials from AWS Secrets Manager: ${{ inputs.aws_secret_name }}"
-          echo "AEM_USERNAME=placeholder-user" >> $GITHUB_ENV
-          echo "AEM_PASSWORD=placeholder-password" >> $GITHUB_ENV
-          echo "AEM_URL=https://placeholder-aem-author.example.com" >> $GITHUB_ENV
-          echo "AEM_PUBLISH_URL=https://placeholder-aem-publish.example.com" >> $GITHUB_ENV
+          echo "AEM_USERNAME=xxx" >> $GITHUB_ENV
+          echo "AEM_PASSWORD=xxx" >> $GITHUB_ENV
+          echo "AEM_URL=xxx" >> $GITHUB_ENV
+          echo "AEM_PUBLISH_URL=xxx" >> $GITHUB_ENV
 
       - name: Checkout PR content (markdown and assets only)
         uses: actions/checkout@v4
