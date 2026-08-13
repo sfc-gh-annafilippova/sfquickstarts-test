@@ -1,0 +1,229 @@
+name: Stage Quickstart to AEM
+
+on:
+  workflow_call:
+    inputs:
+      quickstart_name:
+        description: 'Name of the quickstart folder'
+        required: true
+        type: string
+      language:
+        description: 'Language code (en, es, it, fr, de, ja, ko, pt_br)'
+        required: true
+        type: string
+      commit_sha:
+        description: 'Commit SHA for unique staging URL'
+        required: true
+        type: string
+      pr_number:
+        description: 'PR number for commenting'
+        required: true
+        type: number
+      base_sha:
+        description: 'Base branch SHA for trusted script checkout (security: prevents attacker-controlled scripts from running with secrets)'
+        required: true
+        type: string
+      source_path:
+        description: 'Path to the source folder containing the markdown'
+        required: false
+        type: string
+        default: ''
+      page_base_path:
+        description: 'Base page path to clone from when creating new pages'
+        required: false
+        type: string
+        default: ''
+      aws_secret_name:
+        description: 'AWS Secrets Manager secret name containing AEM credentials'
+        required: true
+        type: string
+
+env:
+  BASE_CF_PATH: /content/dam/snowflake-site/en/content-fragments/base-fragments/base-quickstart-cf
+  CF_DEST_PATH: /content/dam/snowflake-site
+  PAGE_BASE_PATH_DEFAULT: /content/snowflake-site/global/en/developers/guides/quickstart-base
+  DAM_GUIDES_PATH: /content/dam/snowflake-site/developers/guides
+
+jobs:
+  stage_quickstart:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      MAX_RETRIES: 3
+      RETRY_DELAY: 5
+    steps:
+      - name: Configure AWS credentials
+        run: |
+          echo "[PLACEHOLDER] Would assume AWS IAM role: arn:aws:iam::886692307588:role/github-snowflake-labs-aem-iam-role (us-west-1)"
+
+      - name: Fetch AEM secrets
+        run: |
+          echo "[PLACEHOLDER] Would fetch AEM credentials from AWS Secrets Manager: ${{ inputs.aws_secret_name }}"
+          echo "AEM_USERNAME=placeholder-user" >> $GITHUB_ENV
+          echo "AEM_PASSWORD=placeholder-password" >> $GITHUB_ENV
+          echo "AEM_URL=https://placeholder-aem-author.example.com" >> $GITHUB_ENV
+          echo "AEM_PUBLISH_URL=https://placeholder-aem-publish.example.com" >> $GITHUB_ENV
+
+      - name: Checkout PR content (markdown and assets only)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          sparse-checkout: |
+            ${{ inputs.source_path || format('site/sfguides/src/{0}', inputs.quickstart_name) }}
+          sparse-checkout-cone-mode: true
+
+      - name: Checkout trusted scripts (from base branch)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_sha }}
+          sparse-checkout: |
+            scripts/aem-staging
+          sparse-checkout-cone-mode: true
+          path: trusted-scripts
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install pyyaml
+
+      - name: Find markdown file
+        id: find_md
+        run: |
+          search_path="${{ inputs.source_path || format('site/sfguides/src/{0}', inputs.quickstart_name) }}"
+          md_file=$(find "$search_path" -maxdepth 1 -name "*.md" -type f | head -n1)
+          if [ -z "$md_file" ]; then
+            echo "❌ No markdown file found in ${{ inputs.quickstart_name }}"
+            exit 1
+          fi
+          echo "md_file=$md_file" >> $GITHUB_OUTPUT
+          echo "📄 Found markdown: $md_file"
+
+      - name: Parse markdown
+        id: parse_md
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          QUICKSTART_NAME: ${{ inputs.quickstart_name }}
+          BASE_IMAGE_URL: "https://raw.githubusercontent.com/${{ github.repository }}/${{ inputs.commit_sha }}/site/sfguides/src"
+        run: |
+          python3 trusted-scripts/scripts/aem-staging/parse_markdown.py \
+            "${{ steps.find_md.outputs.md_file }}" \
+            --commit-sha "$COMMIT_SHA" \
+            --quickstart-name "$QUICKSTART_NAME" \
+            --base-image-url "$BASE_IMAGE_URL" \
+            --output-json parsed_content.json
+          
+          echo "📄 Parsed markdown content:"
+          cat parsed_content.json
+
+      - name: Prepare AEM payload
+        id: prepare_payload
+        env:
+          LANGUAGE: ${{ inputs.language }}
+        run: |
+          cf_name="${{ inputs.quickstart_name }}-${{ inputs.commit_sha }}"
+          cf_path="${CF_DEST_PATH}/${LANGUAGE}/content-fragments/quickstarts/${cf_name}"
+          
+          python3 trusted-scripts/scripts/aem-staging/prepare_aem_payload.py \
+            parsed_content.json \
+            --content-fragment-path "$cf_path" \
+            --language "$LANGUAGE" \
+            --output-json aem_payload.json
+          
+          echo "📦 AEM payload prepared:"
+          cat aem_payload.json
+
+      - name: Test AEM authentication
+        run: |
+          echo "[PLACEHOLDER] Would test AEM authentication against: ${AEM_URL}"
+          echo "[PLACEHOLDER] Skipping AEM connectivity checks in test environment"
+
+      - name: Ensure destination folder hierarchy exists
+        run: |
+          lang="${{ inputs.language }}"
+          echo "[PLACEHOLDER] Would ensure AEM DAM folder hierarchy exists for language: ${lang}"
+          echo "[PLACEHOLDER] Skipping AEM folder creation in test environment"
+
+      - name: Copy base content fragment to staging
+        id: copy_cf
+        run: |
+          cf_name="${{ inputs.quickstart_name }}-${{ inputs.commit_sha }}"
+          dest_path="${CF_DEST_PATH}/${{ inputs.language }}/content-fragments/quickstarts"
+          echo "[PLACEHOLDER] Would copy base AEM content fragment to: ${dest_path}/${cf_name}"
+          echo "[PLACEHOLDER] Skipping AEM content fragment copy in test environment"
+          echo "cf_path=${dest_path}/${cf_name}" >> $GITHUB_OUTPUT
+
+      - name: Update content fragment with parsed content
+        run: |
+          cf_path="${{ steps.copy_cf.outputs.cf_path }}"
+          echo "[PLACEHOLDER] Would update AEM content fragment at: ${cf_path}"
+          echo "[PLACEHOLDER] Skipping AEM content fragment update in test environment"
+
+      - name: Collect and upload images
+        run: |
+          source_path="${{ inputs.source_path || format('site/sfguides/src/{0}', inputs.quickstart_name) }}"
+          assets_dir="${source_path}/assets"
+          dam_folder="${DAM_GUIDES_PATH}/${{ inputs.quickstart_name }}"
+          echo "[PLACEHOLDER] Would upload images from ${assets_dir} to AEM DAM: ${dam_folder}"
+          echo "[PLACEHOLDER] Skipping AEM image upload in test environment"
+
+      - name: Publish content fragment
+        run: |
+          cf_path="${{ steps.copy_cf.outputs.cf_path }}"
+          echo "[PLACEHOLDER] Would publish AEM content fragment: ${cf_path}"
+          echo "[PLACEHOLDER] Skipping AEM content fragment publish in test environment"
+
+      - name: Create staging page from base
+        id: create_page
+        run: |
+          page_name="${{ inputs.quickstart_name }}-${{ inputs.commit_sha }}"
+          page_path="/content/snowflake-site/global/${{ inputs.language }}/developers/guides/${page_name}"
+          echo "[PLACEHOLDER] Would create AEM staging page: ${page_path}"
+          echo "[PLACEHOLDER] Skipping AEM page creation in test environment"
+          echo "page_path=${page_path}" >> $GITHUB_OUTPUT
+
+      - name: Publish staging page
+        run: |
+          page_path="${{ steps.create_page.outputs.page_path }}"
+          echo "[PLACEHOLDER] Would publish AEM staging page: ${page_path}"
+          echo "[PLACEHOLDER] Skipping AEM page publish in test environment"
+
+      - name: Comment PR with staging URL
+        uses: actions/github-script@v7
+        env:
+          QUICKSTART_NAME: ${{ inputs.quickstart_name }}
+          LANGUAGE: ${{ inputs.language }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+        with:
+          script: |
+            const language = process.env.LANGUAGE;
+            const quickstartName = process.env.QUICKSTART_NAME;
+            const commitSha = process.env.COMMIT_SHA;
+            
+            const stagingUrl = `https://placeholder.example.com/${language}/developers/guides/${quickstartName}-${commitSha}`;
+            
+            const body = `## Staging Preview (Test Environment)
+            
+            **Quickstart:** \`${quickstartName}\`
+            **Language:** ${language}
+            
+            **Preview URL (placeholder):** ${stagingUrl}
+            
+            > **Note:** This is a test environment. AEM upload and publish steps are skipped. The URL above is a placeholder.
+            
+            ---
+            *Generated by GitHub Actions*`;
+            
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ inputs.pr_number }},
+              body
+            });
+
+# test
