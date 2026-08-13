@@ -36,9 +36,6 @@ You can neither control nor optimize what you can't see. Gain deep and granular 
 
 Establish policies and mechanisms to govern resource provisioning and consumption, preventing unnecessary costs and enforcing financial boundaries.
 
-#### Optimize: Maximize efficiency and value
-
-Continuously improve the efficiency of your resources and workloads to maximize the value derived from your platform investment.
 
 ## Recommendations
 
